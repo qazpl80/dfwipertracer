@@ -1,124 +1,100 @@
 # WiperTrace
 
 WiperTrace answers a second-order forensic question: **not "what was deleted?"
-but "which wiping tool did the deleting, and when?"** It reads the NTFS journals
-($UsnJrnl, $LogFile), $MFT residue and Windows execution artifacts (Prefetch,
-Amcache), scores the evidence against a database of per-tool signatures, and
-reports a ranked, confidence-scored attribution with the CSV row behind every
-conclusion.
+but "which wiping tool did the deleting, and when?"**
 
-**Documentation:** [User Manual](docs/USER_MANUAL.md) (installation, step-by-step
-case analysis, command reference, troubleshooting) ·
-[Architecture](docs/ARCHITECTURE.md) (design and internals)
+Secure-deletion tools leave no recoverable content, but each one destroys
+files in its own way, and NTFS and Windows record both the destruction and the
+program that ran. WiperTrace reads those records from a disk image and reports
+which tool was used, with a confidence score and the exact evidence rows behind
+every conclusion.
 
-## Why it exists
+**Docs:** [User Manual](docs/USER_MANUAL.md) (install, run, customise, test) ·
+[Architecture](docs/ARCHITECTURE.md) (design, signatures, ML development)
 
-Secure-deletion tools leave no recoverable content, so the usual question,
-"what was deleted?", often has no answer. But each tool destroys files in its
-own way: SDelete renames a file through a fixed sequence of names before
-deleting it, cipher /w fills free space with a temporary folder, BleachBit and
-Eraser have their own rename and overwrite patterns. NTFS records these
-operations in its journals, and Windows records that the program ran. Together
-they identify the tool and the time of the wipe, even when the wiped data
-itself is gone.
+## What it does
 
-WiperTrace automates that reasoning and makes it reviewable: every conclusion
-links to the exact parser-CSV rows that support it, and every report states
-how much of the evidence was available and what the method cannot show.
+* Extracts NTFS and Windows artifacts from a raw or E01 disk image, read-only,
+  with SHA-256 hashes.
+* Matches them against a signature database of per-tool wiping behaviour.
+* Reports a conclusion (`attributed`, `ambiguous`, `no_wiper_indicated` or
+  `insufficient_artifacts`), a ranked score per tool, the evidence for every
+  matched rule, and the limitations that apply. Output is Markdown and JSON.
 
-## Supported tools
+Supported tools (signature DB 0.2.0):
 
-Signature DB 0.2.0:
+| Tool | Version | Distinctive trace |
+|---|---|---|
+| Sysinternals SDelete | 2.05 | 26 letter renames per file (AAAA.AAA … ZZZZ.ZZZ) |
+| cipher.exe /w | Windows built-in | EFSTMPWP free-space fill folder |
+| BleachBit | 6.x, 4.x | One same-length random rename (6.x); ~226-char then 1-char rename (4.x) |
+| Eraser | 6.2 | 7 random renames, timestamps set to 1601 |
+| CCleaner (secure deletion) | 6.x | One rename to an all-Z name (`ZZZZZZ.ZZZ`) |
+| Jetico BCWipe | 7.60 | Random lower-case rename, stream wipe, $LogFile flood |
 
-| Tool | Version |
-|---|---|
-| Sysinternals SDelete | 2.05 |
-| cipher.exe /w | built into Windows |
-| BleachBit | 6.x and 4.x |
-| Eraser | 6.2 |
-| CCleaner (secure file deletion) | |
-| Jetico BCWipe | 7.60 |
-
-New tools can be added as YAML rules without writing Python
-([User Manual §10.3](docs/USER_MANUAL.md#103-adding-or-tuning-a-signature)).
+New tools can be added as YAML rules without writing Python.
 
 ## How it works
 
 | Evidence | Lives on | Proves |
 |---|---|---|
-| $UsnJrnl:$J, $MFT, $LogFile | The volume the wiped files were on | *How* the files were destroyed (rename patterns, overwrites) |
+| $UsnJrnl:$J, $MFT, $LogFile | The volume the wiped files were on | *How* the files were destroyed (rename and overwrite patterns) |
 | Prefetch, Amcache | The Windows (system) volume | *Which program ran*, and when |
 
-1. **`collect`** reads a raw or E01 disk image read-only, extracts the
-   artifacts with their SHA-256 hashes, and parses them with Eric Zimmerman's
-   MFTECmd, PECmd and AmcacheParser.
-2. **`analyze`** evaluates each tool's signature rules against the parsed
-   CSVs: journal patterns (`-USN-`, `-LOG-`), $MFT residue (`-MFT-`),
-   execution evidence (`-PF-`) and their correlation in time (`-COR-`).
-3. Each tool gets a **support** (share of its evaluable rules that matched),
-   **coverage** (share of its rules the available artifacts allow evaluating)
-   and **confidence** (support × √coverage). The report concludes
-   `attributed`, `ambiguous`, `no_wiper_indicated` or `insufficient_artifacts`.
-
-## At a glance
-
-```powershell
-python -m wipertrace demo sdelete --out demo_case          # synthetic case, no evidence needed
-python -m wipertrace analyze demo_case --out demo_report
-```
-
-```
-ATTRIBUTED: Attributed to Sysinternals SDelete: support 1.00, coverage 1.00, confidence 1.00 (high).
-```
-
-On real evidence:
+1. **`collect`** opens the image, copies out the artifacts and parses them to
+   CSV with Eric Zimmerman's tools.
+2. **`analyze`** turns the CSVs into normalised events and evaluates each
+   tool's signature rules: journal patterns (`-USN-`, `-LOG-`), $MFT residue
+   (`-MFT-`), execution evidence (`-PF-`) and their correlation in time
+   (`-COR-`).
+3. Each tool gets a **support** (weighted share of its testable rules that
+   matched), **coverage** (share of its rules the available artifacts allow
+   testing) and **confidence** (support × √coverage). Missing artifacts lower
+   coverage instead of counting as negative evidence.
 
 ```powershell
 python -m wipertrace collect image.E01 --out case --mftecmd MFTECmd.exe --pecmd PECmd.exe --amcacheparser AmcacheParser.exe
 python -m wipertrace analyze case --out report
 ```
 
-Requires Python 3.10+, the .NET 10 runtime, and the Eric Zimmerman tools.
-Windows is the recommended platform. See the
-[User Manual](docs/USER_MANUAL.md) for the full setup and workflow.
+## What it uses
 
-## Validation
+| Component | Used for |
+|---|---|
+| Python 3.10+, PyYAML | WiperTrace itself and its signature database |
+| pytsk3, libewf-python | Reading raw and E01 images (`collect`) |
+| MFTECmd, PECmd, AmcacheParser (+ .NET 10) | Parsing $MFT/$J, Prefetch, Amcache |
+| LogFileParser (optional) | Parsing $LogFile |
+| pytest | Test suite |
+| pandas, scikit-learn, regipy (notebook only) | Deriving the signatures (below) |
 
-The test suite (`python -m pytest`) generates synthetic cases for every tool
-and control, checks attribution under clean and hard shutdown, and runs
-ablations (journal lost, Prefetch only, no artifacts). Synthetic cases verify
-the software's logic; detection accuracy is measured on real acquisitions.
+Windows 10/11 is the recommended platform.
 
-`scripts/` turns the wipertrace-vmware harness runs (72 runs: 7 tools and 2
-controls, clean and hard shutdown) into case folders and scores the program on
-all of them:
+## How the signatures were built
 
-```powershell
-python -m pip install dissect.util                      # Prefetch decompression
-python scripts\harness_to_case.py "raw data" cases --all
-python scripts\evaluate_cases.py cases                  # all artifacts
-python scripts\evaluate_cases.py cases --drop usnjrnl   # journal lost
-```
+The rules come from a labelled lab dataset: **72 VM runs** (`raw data/`) of
+the 7 tools and 2 controls, clean and hard shutdown, 40 target files each.
+`archive/WiperTrace_Analysis.ipynb` parses those runs and trains interpretable
+models (decision trees, random forests), evaluated leave-one-configuration-out:
 
-With signature DB 0.2.0 all 72 runs are classified correctly with no second
-tool listed; with $UsnJrnl dropped, 66/72 (the six BleachBit 4 runs become
-*ambiguous* with BleachBit 6). `harness_to_case.py` approximates
-LogFileParser's $LogFile output, so treat `*-LOG-*` results from it as
-indicative.
+* Per wiped file, $UsnJrnl features identify the tool with macro-F1 1.00.
+  Per run: journal 1.00, Prefetch alone 0.87, $LogFile alone 0.985.
+* The decision-tree splits (rename count, overwrites, name shape) and the
+  $MFT / $LogFile findings (1601 timestamps, `$Extend\$Deleted`, BCWipe's log
+  flood) were written as explicit YAML rules.
+
+The ML is used during development only; WiperTrace ships transparent rules so
+every verdict can be explained. Run on the same 72 cases, WiperTrace
+attributes all 72 correctly (66/72 with $UsnJrnl removed). See
+[Architecture §7](docs/ARCHITECTURE.md#7-development-from-lab-data-to-signatures-machine-learning).
 
 ## Limitations
 
-WiperTrace cannot attribute full-disk offline wipers (e.g. DBAN), can be
-defeated by tools that corrupt NTFS metadata files, loses evidence when journals
-roll over before acquisition, and attributes at tool level only (overwrite
-settings are indistinguishable in metadata). Every report states these.
-
-On real system volumes, some BleachBit 6.x and Eraser journal and $MFT rules
-also match routine Windows activity (log rotation, temp-file renames, deleted
-ETW logs), so those tools can appear as *"also consistent"* without having
-run. Weigh any tool whose execution rule (`*-PF-*`) did not match accordingly.
-
-CCleaner runs for ordinary cleaning as well as secure deletion. If secure
-deletion was off, its journals show an ordinary delete and only `CCL-PF-001`
-matches: that shows CCleaner ran, not that it wiped anything.
-The synthetic test cases contain no such background activity.
+* Attribution is at tool level: overwrite settings are indistinguishable in metadata.
+* Full-disk offline wipers (e.g. DBAN) and tools that corrupt NTFS metadata are out of scope.
+* Journals roll over; late acquisition loses evidence.
+* On busy system volumes some BleachBit 6 and Eraser rules match routine
+  Windows activity; weigh any tool whose execution rule (`-PF-`) did not match.
+* CCleaner execution alone (`CCL-PF-001`) shows it ran, not that it wiped.
+* Signatures come from one build per tool in a lab; real-world accuracy is not
+  yet measured.
