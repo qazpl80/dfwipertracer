@@ -2,7 +2,7 @@
 
 Sections 1 and 2 are enough to install WiperTrace and analyse a disk image.
 The later sections cover the same steps in detail, customisation, testing and
-troubleshooting. For what the tool is, see the [README](../README.md); for how
+troubleshooting. For what the tool is, see the [README](README.md); for how
 it works internally, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 All commands are **PowerShell**, run from the repository root (the

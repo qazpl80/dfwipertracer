@@ -143,7 +143,7 @@ class CaseBuilder:
 
 
 # --------------------------------------------------------------------------- #
-# Scenarios — per-tool behaviour as described in docs/ARCHITECTURE.md §5
+# Scenarios — per-tool behaviour as described in ARCHITECTURE.md §5
 
 def _split(name: str) -> tuple[str, str]:
     return tuple(name.rsplit(".", 1)) if "." in name else (name, "")  # type: ignore[return-value]

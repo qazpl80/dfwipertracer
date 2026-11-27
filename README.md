@@ -9,8 +9,8 @@ program that ran. WiperTrace reads those records from a disk image and reports
 which tool was used, with a confidence score and the exact evidence rows behind
 every conclusion.
 
-**Docs:** [User Manual](docs/USER_MANUAL.md) (install, run, customise, test) ·
-[Architecture](docs/ARCHITECTURE.md) (design, signatures, ML development)
+**Docs:** [User Manual](USER_MANUAL.md) (install, run, customise, test) ·
+[Architecture](ARCHITECTURE.md) (design, signatures, ML development)
 
 ## What it does
 
@@ -86,7 +86,7 @@ models (decision trees, random forests), evaluated leave-one-configuration-out:
 The ML is used during development only; WiperTrace ships transparent rules so
 every verdict can be explained. Run on the same 72 cases, WiperTrace
 attributes all 72 correctly (66/72 with $UsnJrnl removed). See
-[Architecture §7](docs/ARCHITECTURE.md#7-development-from-lab-data-to-signatures-machine-learning).
+[Architecture §7](ARCHITECTURE.md#7-development-from-lab-data-to-signatures-machine-learning).
 
 ## Limitations
 

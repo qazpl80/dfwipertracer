@@ -68,8 +68,8 @@ stage 2 and keeps events that have no timestamp (most $LogFile records).
 dfwipertracer/
 ├── pyproject.toml                 package metadata; extras: image (pytsk3, libewf-python), dev (pytest)
 ├── README.md                      purpose, what it does, how, what it uses
-├── docs/USER_MANUAL.md            installation, running, customisation, testing, troubleshooting
-├── docs/ARCHITECTURE.md           this file
+├── USER_MANUAL.md                 installation, running, customisation, testing, troubleshooting
+├── ARCHITECTURE.md                this file
 ├── wipertrace/
 │   ├── __init__.py                version, ARTIFACTS (the five artifact class names)
 │   ├── cli.py                     `wipertrace collect | analyze | rules | demo`
