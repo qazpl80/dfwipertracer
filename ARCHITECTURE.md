@@ -97,7 +97,18 @@ dfwipertracer/
 │   ├── report/                    json_report.py, markdown_report.py, write_reports()
 │   ├── testing/synth.py           synthetic case generator (tests and `wipertrace demo`)
 │   └── signatures/default.yaml    bundled signature database (DB 0.2.0, 7 tools, 38 rules)
-├── tests/                         pytest suite (synthetic attribution, ablations, CLI, signatures)
+├── tests/                         pytest suite (`python -m pytest`)
+│   ├── conftest.py                run_case fixture: write a synthetic case and analyse it
+│   ├── test_attribution.py        end-to-end attribution per tool and control, ablations, evidence rows
+│   ├── test_matchers.py           each matcher kind and EvalContext groupings on hand-built events
+│   ├── test_scoring.py            support / coverage / confidence maths, labels, conclusion logic
+│   ├── test_extractors.py         column resolution, derived fields and ordering on small CSVs
+│   ├── test_case_config_models.py case discovery, column overrides, data models, util helpers
+│   ├── test_pipeline_and_engine.py  time filters, artifact states, evaluator, signature validation,
+│   │                              reports, synthetic generator, CLI errors, evaluate_cases.py
+│   ├── test_signatures.py         bundled DB loads; invalid DBs report every error
+│   ├── test_cli_and_reports.py    demo → analyze → JSON/Markdown reports, rules command
+│   └── test_util.py               op canonicalisation, timestamp and integer parsing
 ├── scripts/
 │   ├── harness_to_case.py         lab harness run (raw $J/$MFT/$LogFile + Prefetch) → case CSVs
 │   └── evaluate_cases.py          run WiperTrace over labelled cases, report accuracy
